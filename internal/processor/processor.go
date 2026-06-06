@@ -12,12 +12,24 @@ import (
 	"fmt"
 	"image"
 	"image/jpeg"
-	_ "image/png"
 	_ "image/gif"
+	_ "image/png"
+	"io"
+	"net/http"
+	"time"
 	_ "golang.org/x/image/webp"
 
 	"github.com/h2non/bimg"
 )
+
+// wmClient dipakai khusus untuk mengambil gambar watermark.
+var wmClient = &http.Client{
+	Timeout: 10 * time.Second,
+	Transport: &http.Transport{
+		MaxIdleConnsPerHost: 5,
+		IdleConnTimeout:     30 * time.Second,
+	},
+}
 
 // Result adalah output dari proses transformasi.
 type Result struct {
@@ -250,13 +262,110 @@ func applyFaceCrop(src []byte, srcW, srcH int, opts Options) ([]byte, error) {
 	return cropped, nil
 }
 
-// applyWatermark menyisipkan gambar watermark di atas output.
+// applyWatermark mengunduh gambar watermark dari URL, menyesuaikan ukuran dan
+// opasitasnya, lalu mengkomposit di atas gambar output sesuai posisi yang ditentukan.
 func applyWatermark(src []byte, opts Options) ([]byte, error) {
-	// Watermark URL diambil saat handler mendownload sumber;
-	// di sini kita terima data raw watermark via field terpisah.
-	// Implementasi ini merupakan placeholder — watermark data dipass
-	// oleh handler setelah download.
-	return src, nil
+	wmData, err := downloadWatermark(opts.WatermarkURL)
+	if err != nil {
+		return src, fmt.Errorf("unduh watermark: %w", err)
+	}
+
+	// Dimensi gambar output
+	outMeta, err := bimg.NewImage(src).Metadata()
+	if err != nil {
+		return src, fmt.Errorf("metadata output untuk watermark: %w", err)
+	}
+	outW, outH := outMeta.Size.Width, outMeta.Size.Height
+
+	// Dimensi watermark asli
+	wmMeta, err := bimg.NewImage(wmData).Metadata()
+	if err != nil {
+		return src, fmt.Errorf("metadata watermark: %w", err)
+	}
+	wmW, wmH := wmMeta.Size.Width, wmMeta.Size.Height
+
+	// Batasi watermark maks 25% lebar output agar proporsional
+	if maxW := outW / 4; wmW > maxW && maxW > 0 {
+		ratio := float64(maxW) / float64(wmW)
+		newW := maxW
+		newH := int(float64(wmH) * ratio)
+		if newH < 1 {
+			newH = 1
+		}
+		wmData, err = bimg.NewImage(wmData).Resize(newW, newH)
+		if err != nil {
+			return src, fmt.Errorf("resize watermark: %w", err)
+		}
+		wmW, wmH = newW, newH
+	}
+
+	// Hitung posisi
+	const margin = 12
+	left, top := calcWatermarkPos(opts.WatermarkPos, outW, outH, wmW, wmH, margin)
+
+	// Klem opacity ke rentang valid
+	opacity := float32(opts.WatermarkOpacity)
+	if opacity <= 0 {
+		opacity = 0.5
+	}
+	if opacity > 1 {
+		opacity = 1
+	}
+
+	out, err := bimg.NewImage(src).WatermarkImage(bimg.WatermarkImage{
+		Left:    left,
+		Top:     top,
+		Opacity: opacity,
+		Buf:     wmData,
+	})
+	if err != nil {
+		return src, fmt.Errorf("composite watermark: %w", err)
+	}
+	return out, nil
+}
+
+// calcWatermarkPos menghitung koordinat kiri-atas watermark berdasarkan kode posisi.
+// Posisi: nw n ne w c e sw s se
+func calcWatermarkPos(pos string, outW, outH, wmW, wmH, margin int) (left, top int) {
+	cx := (outW - wmW) / 2
+	cy := (outH - wmH) / 2
+	right := outW - wmW - margin
+	bottom := outH - wmH - margin
+
+	switch pos {
+	case "nw":
+		return margin, margin
+	case "n":
+		return cx, margin
+	case "ne":
+		return right, margin
+	case "w":
+		return margin, cy
+	case "c":
+		return cx, cy
+	case "e":
+		return right, cy
+	case "sw":
+		return margin, bottom
+	case "s":
+		return cx, bottom
+	default: // "se" adalah default
+		return right, bottom
+	}
+}
+
+// downloadWatermark mengambil data gambar dari URL watermark.
+func downloadWatermark(rawURL string) ([]byte, error) {
+	resp, err := wmClient.Get(rawURL)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %d saat mengambil watermark", resp.StatusCode)
+	}
+	// Batasi ukuran watermark maks 5 MB
+	return io.ReadAll(io.LimitReader(resp.Body, 5<<20))
 }
 
 // contentTypeFor mengembalikan MIME type untuk format output.
