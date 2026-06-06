@@ -41,11 +41,8 @@ func DetectFaces(img image.Image) []FaceRect {
 		}
 	}
 
-	classifier, err := pigo.NewPigo()
-	if err != nil {
-		return nil
-	}
-	classifier, err = classifier.Unpack(cascadeData)
+	pg := pigo.NewPigo()
+	classifier, err := pg.Unpack(cascadeData)
 	if err != nil {
 		return nil
 	}

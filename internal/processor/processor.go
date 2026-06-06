@@ -116,15 +116,7 @@ func Process(src []byte, opts Options) (*Result, error) {
 		bopts.Gravity = bimg.GravityEast
 	case GravityWest:
 		bopts.Gravity = bimg.GravityWest
-	case GravityNorthEast:
-		bopts.Gravity = bimg.GravityNorthEast
-	case GravityNorthWest:
-		bopts.Gravity = bimg.GravityNorthWest
-	case GravitySouthEast:
-		bopts.Gravity = bimg.GravitySouthEast
-	case GravitySouthWest:
-		bopts.Gravity = bimg.GravitySouthWest
-	default:
+	default: // NE/NW/SE/SW: bimg tidak mendukung diagonal, fallback ke centre
 		bopts.Gravity = bimg.GravityCentre
 	}
 
@@ -165,6 +157,26 @@ func Process(src []byte, opts Options) (*Result, error) {
 		bopts.Interpretation = bimg.InterpretationBW
 	}
 
+	// Sharpen (dimasukkan ke bopts utama agar satu pass)
+	if opts.Sharpen > 0 {
+		bopts.Sharpen = bimg.Sharpen{
+			Radius: 1,
+			X1:     1.5,
+			Y2:     20,
+			Y3:     50,
+			M1:     1,
+			M2:     opts.Sharpen,
+		}
+	}
+
+	// Brightness / Contrast
+	if opts.Brightness != 0 {
+		bopts.Brightness = float64(opts.Brightness)
+	}
+	if opts.Contrast != 0 {
+		bopts.Contrast = float64(opts.Contrast)
+	}
+
 	// Proses utama
 	out, err := img.Process(bopts)
 	if err != nil {
@@ -178,34 +190,6 @@ func Process(src []byte, opts Options) (*Result, error) {
 		})
 		if err != nil {
 			return nil, fmt.Errorf("blur: %w", err)
-		}
-	}
-
-	if opts.Sharpen > 0 {
-		out, err = bimg.NewImage(out).Sharpen(bimg.SharpenOptions{
-			Radius: 1,
-			X1:     1.5,
-			Y2:     20,
-			Y3:     50,
-			M1:     1,
-			M2:     opts.Sharpen,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("sharpen: %w", err)
-		}
-	}
-
-	// Brightness / Contrast / Saturation
-	if opts.Brightness != 0 || opts.Contrast != 0 || opts.Saturation != 0 {
-		out, err = bimg.NewImage(out).Colourspace(bimg.InterpretationSRGB)
-		if err == nil {
-			out, err = bimg.NewImage(out).BrightnessContrast(
-				float64(opts.Brightness),
-				float64(opts.Contrast),
-			)
-		}
-		if err != nil {
-			return nil, fmt.Errorf("brightness/contrast: %w", err)
 		}
 	}
 
