@@ -74,8 +74,10 @@ func (h *Handler) Version(w http.ResponseWriter, r *http.Request) {
 // Image adalah handler utama pemrosesan gambar.
 // Format path: /img/{[sig_{hmac}/]opsi}/{url-sumber}
 func (h *Handler) Image(w http.ResponseWriter, r *http.Request) {
-	// Strip prefix "/img/"
-	path := strings.TrimPrefix(r.URL.Path, "/img/")
+	// Pakai RequestURI (raw) bukan r.URL.Path yang sudah di-normalize.
+	// ServeMux sudah di-bypass di main.go, jadi RequestURI mengandung
+	// URL sumber yang utuh termasuk "https://".
+	path := strings.TrimPrefix(r.RequestURI, "/img/")
 	if path == "" {
 		http.Error(w, "path tidak lengkap", http.StatusBadRequest)
 		return
