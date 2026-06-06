@@ -1,0 +1,29 @@
+version: "3.9"
+
+services:
+  imago:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8088:8080"
+    environment:
+      IMAGO_PORT: "8080"
+      IMAGO_KEY: "${IMAGO_KEY:-}"
+      IMAGO_MAX_SRC_SIZE: "${IMAGO_MAX_SRC_SIZE:-52428800}"
+      IMAGO_ALLOWED_SOURCES: "${IMAGO_ALLOWED_SOURCES:-}"
+      IMAGO_CACHE_TTL: "${IMAGO_CACHE_TTL:-31536000}"
+      IMAGO_MAX_WIDTH: "${IMAGO_MAX_WIDTH:-8000}"
+      IMAGO_MAX_HEIGHT: "${IMAGO_MAX_HEIGHT:-8000}"
+      IMAGO_CONCURRENT: "${IMAGO_CONCURRENT:-10}"
+    mem_limit: 512m
+    cpus: "1.0"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3

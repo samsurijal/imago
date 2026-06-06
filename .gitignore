@@ -1,0 +1,18 @@
+# Binary
+imago
+dist/
+
+# Environment
+.env
+
+# Build artifacts
+*.o
+*.a
+
+# Go
+vendor/
+
+# Editor
+.vscode/
+.idea/
+*.swp
