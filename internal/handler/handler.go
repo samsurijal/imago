@@ -197,9 +197,15 @@ func splitPath(path string) (optStr, src string, err error) {
 	if src == "" {
 		return "", "", fmt.Errorf("URL sumber kosong")
 	}
-	// Jika src belum punya scheme, coba tambah https://
+	// Jika src belum punya scheme, prepend IMAGO_BASE_URL (default https://).
+	// Ini memungkinkan path-only seperti "2026/04/image.jpg" tanpa embed "://"
+	// yang akan di-collapse oleh Cloudflare URL normalization.
 	if !strings.Contains(src, "://") {
-		src = "https://" + src
+		base := strings.TrimRight(os.Getenv("IMAGO_BASE_URL"), "/")
+		if base == "" {
+			base = "https://static.portalnetwork.id"
+		}
+		src = base + "/" + strings.TrimLeft(src, "/")
 	}
 	return optStr, src, nil
 }

@@ -100,8 +100,12 @@ func Process(src []byte, opts Options) (*Result, error) {
 	case FitPad:
 		bopts.Embed = true
 		bopts.Background = bimg.Color{R: 255, G: 255, B: 255}
-	default: // cover (default) dan crop
-		bopts.Crop = true
+	default: // cover (default)
+		// Crop hanya aktif jika kedua dimensi diset — satu dimensi saja
+		// berarti resize proporsional (bimg menghitung sisi lain otomatis).
+		if opts.Width > 0 && opts.Height > 0 {
+			bopts.Crop = true
+		}
 	}
 
 	// Gravity / anchor point untuk crop
